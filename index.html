@@ -76,13 +76,13 @@
     </div>
 
     <div class="search-row">
-      <input id="cityInput" type="text" placeholder="全国の市町村を検索（例: 札幌市、松本市、金沢市、古河市）" />
+      <input id="cityInput" type="text" placeholder="全国の市町村を検索（例: 古河市、長和町、松本市、札幌市）" />
       <button id="searchBtn" type="button">検索</button>
     </div>
     <div id="candidates" class="candidates"></div>
 
     <div class="current-place">
-      <span id="currentPlaceText">表示中: 長和町（大門付近）</span>
+      <span id="currentPlaceText">表示中: 茨城県 古河市</span>
       <button id="addPresetBtn" type="button" class="btn-primary">＋ 登録地点に追加</button>
     </div>
 
@@ -119,17 +119,18 @@
     </div>
 
     <div class="section">
-      <div class="section-title">気象庁（実況・防災）・交通情報（別タブで開く）</div>
+      <div class="section-title">答え合わせ・実況・交通情報（別タブで開く）</div>
 
       <div class="traffic-group">
-        <div class="traffic-label">実況・レーダー（気象庁）</div>
+        <div class="traffic-label">実況・レーダー・予報比較</div>
         <div class="links">
-          <a href="https://www.jma.go.jp/bosai/nowc/" target="_blank" rel="noopener noreferrer">雨雲・雪雲レーダー</a>
-          <a href="https://www.jma.go.jp/bosai/rain/" target="_blank" rel="noopener noreferrer">雨雲の動き（軽量版）</a>
+          <a href="https://weathernews.jp/onebox/tenki/ibaraki/08204/" target="_blank" rel="noopener noreferrer">ウェザーニュース（古河市）</a>
+          <a href="https://weathernews.jp/onebox/rainsnow/ibaraki/08204/" target="_blank" rel="noopener noreferrer">ウェザーニュース 雨雪レーダー</a>
+          <a href="https://weather.yahoo.co.jp/weather/jp/8/4020/8204.html" target="_blank" rel="noopener noreferrer">Yahoo!天気（古河市）</a>
+          <a href="https://www.jma.go.jp/bosai/nowc/" target="_blank" rel="noopener noreferrer">気象庁 雨雲・雪雲レーダー</a>
           <a href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener noreferrer">アメダス観測情報</a>
-          <a href="https://www.jma.go.jp/bosai/kaikotan/m_index.html" target="_blank" rel="noopener noreferrer">今後の雨（短時間予報）</a>
-          <a href="https://www.jma.go.jp/bosai/map.html#contents=typhoon" target="_blank" rel="noopener noreferrer">気象庁 台風情報</a>
           <a href="https://www.jma.go.jp/bosai/map.html#contents=warning" target="_blank" rel="noopener noreferrer">気象庁 警報・注意報</a>
+          <a href="https://www.jma.go.jp/bosai/map.html#contents=typhoon" target="_blank" rel="noopener noreferrer">気象庁 台風情報</a>
           <a href="https://www.windy.com/" target="_blank" rel="noopener noreferrer">Windy（風・モデル比較）</a>
         </div>
       </div>
@@ -138,7 +139,7 @@
         <div class="traffic-label">登録した電車の路線（最大10路線・別タブ）</div>
         <div id="railList" class="saved-list" style="margin-bottom:8px;"></div>
         <div class="search-row" style="margin-bottom:0;">
-          <input id="railName" type="text" placeholder="路線名（例: 北陸新幹線、しなの鉄道）" style="max-width:260px;" />
+          <input id="railName" type="text" placeholder="路線名（例: 宇都宮線、北陸新幹線）" style="max-width:260px;" />
           <input id="railUrl" type="url" placeholder="URL（例: https://www.jreast.co.jp/）" />
           <button id="addRailBtn" type="button" class="btn-primary">＋ 路線を追加</button>
         </div>
@@ -190,7 +191,7 @@
     const MAX_PRESETS = 10;
     const MAX_RAILS = 10;
 
-    const DEFAULT_PLACE = { lat: 36.13, lon: 138.25, name: '長和町（大門付近）' };
+    const DEFAULT_PLACE = { lat: 36.18, lon: 139.70, name: '茨城県 古河市' };
     const DEFAULT_RAILS = [
       { name: 'JR東日本 トップ（運行情報入口）', url: 'https://www.jreast.co.jp/' },
       { name: 'JR東海（新幹線等）', url: 'https://www.shinkansen.co.jp/' }
@@ -468,7 +469,7 @@
 
         box.innerHTML = '';
         if (!results.length) {
-          box.innerHTML = '<span style="font-size:12px; color:#fca5a5;">候補が見つかりませんでした（例: 長野、松本、札幌）</span>';
+          box.innerHTML = '<span style="font-size:12px; color:#fca5a5;">候補が見つかりませんでした（例: 古河市、長和町、松本、札幌）</span>';
           return;
         }
 
