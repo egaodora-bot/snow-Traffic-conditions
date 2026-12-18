@@ -25,10 +25,17 @@
     .saved-chip a, .saved-chip button { border: none; background: transparent; color: #f8fafc; padding: 0; font-size: 12px; text-decoration: none; }
     .saved-chip a { color: #7dd3fc; }
     .saved-chip .del-btn { color: #fca5a5; font-weight: bold; }
-    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-weight: bold; border: 1px solid transparent; }
+    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 10px; font-weight: bold; border: 1px solid transparent; }
     .alert-ok { background: #064e3b; border-color: #10b981; color: #d1fae5; }
     .alert-warn { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
     .alert-danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .road-note { padding: 10px 13px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; line-height: 1.55; background: #0f172a; border: 1px solid #38bdf8; color: #e0f2fe; display: none; }
+    .road-note.warn { border-color: #f59e0b; background: rgba(120, 53, 15, 0.45); color: #fef3c7; }
+    .road-note .note-sub { display: block; font-size: 11.5px; color: #e2e8f0; margin-top: 3px; font-weight: normal; }
+    .road-note .note-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .road-note .note-link { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; text-decoration: none; color: #0f172a; background: #7dd3fc; white-space: nowrap; }
+    .road-note.warn .note-link { background: #fde68a; color: #451a03; }
+    .road-note .note-link:hover { filter: brightness(1.06); }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .stat { background: #0f172a; padding: 12px; border-radius: 8px; text-align: center; }
     .stat .val { font-size: 1.2rem; font-weight: bold; color: #38bdf8; margin-top: 4px; }
@@ -95,6 +102,7 @@
     </div>
 
     <div id="freezeAlert" class="alert alert-ok">判定：読み込み中...</div>
+    <div id="roadNote" class="road-note"></div>
 
     <div class="stats">
       <div class="stat"><div>現在気温</div><div class="val" id="nowTemp">--</div></div>
@@ -547,6 +555,64 @@
       }
     }
 
+    function updateRoadNote(slice72Temps, slice72Rains, slice72Snows, slice72Depths) {
+      const el = document.getElementById('roadNote');
+      if (!el) return;
+
+      const len = Math.min(slice72Temps.length, slice72Rains.length, slice72Snows.length, slice72Depths.length);
+      let hasLowTempPrecip = false;
+      let hasModelMismatch = false;
+      let hasMissing = false;
+      let minLowTemp = Infinity;
+
+      for (let i = 0; i < len; i++) {
+        const t = slice72Temps[i];
+        const r = slice72Rains[i];
+        const s = slice72Snows[i];
+        const d = slice72Depths[i];
+
+        if (t == null || r == null || s == null) hasMissing = true;
+
+        if (typeof t === 'number' && t <= 2.0) {
+          if ((typeof r === 'number' && r > 0) || (typeof d === 'number' && d > 0)) {
+            hasLowTempPrecip = true;
+            if (t < minLowTemp) minLowTemp = t;
+          }
+        }
+        if ((s == null || s === 0) && typeof r === 'number' && r >= 0.5 && typeof d === 'number' && d > 0) {
+          hasModelMismatch = true;
+        }
+      }
+
+      const missingSuffix = hasMissing ? '（JMA一部欠損あり）' : '';
+      const actionsHtml =
+        '<div class="note-actions">' +
+          '<a class="note-link" href="https://weathernews.jp/onebox/rainsnow/ibaraki/08204/" target="_blank" rel="noopener noreferrer">雨雪レーダー</a>' +
+          '<a class="note-link" href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener noreferrer">アメダス実況</a>' +
+        '</div>';
+
+      el.className = 'road-note';
+
+      if (hasModelMismatch) {
+        el.classList.add('warn');
+        el.style.display = 'block';
+        el.innerHTML =
+          `<strong>路面・雨雪境界注意（推定）${missingSuffix}</strong>` +
+          `<span class="note-sub">JMAモデルでは雨判定でも、別モデルでは積雪深が動きます。冷え切った路面や橋の上はシャーベット状・凍結になりやすいため、答え合わせしてください。</span>` +
+          actionsHtml;
+      } else if (hasLowTempPrecip) {
+        el.style.display = 'block';
+        const tText = Number.isFinite(minLowTemp) ? `最低 ${minLowTemp.toFixed(1)}℃ 付近` : '低温帯';
+        el.innerHTML =
+          `<strong>路面凍結注意（推定・${tText}）${missingSuffix}</strong>` +
+          `<span class="note-sub">降水または積雪深参考値が重なります。橋の上や日陰はシャーベット状・凍結に注意してください。</span>` +
+          actionsHtml;
+      } else {
+        el.style.display = 'none';
+        el.innerHTML = '';
+      }
+    }
+
     const buildXScale = () => ({
       ticks: {
         color: '#cbd5e1',
@@ -608,6 +674,7 @@
         const slice72Snows = snows.slice(nowIdx, end72Idx + 1);
         const slice72Rains = rains.slice(nowIdx, end72Idx + 1);
         const slice72Winds = winds.slice(nowIdx, end72Idx + 1);
+        const slice72Depths = depths.slice(nowIdx, end72Idx + 1);
 
         const sumSnow72 = sumNullable(slice72Snows);
         const sumRain72 = sumNullable(slice72Rains);
@@ -639,6 +706,7 @@
         document.getElementById('range72Text').textContent = `${formatRangeText(times[nowIdx])} 〜 ${formatRangeText(times[end72Idx])}`;
         document.getElementById('maxWind72').textContent = maxWind72 != null ? `${maxWind72.toFixed(1)} m/s` : '欠損';
         updateAlert(temps[nowIdx], minTemp72, sumSnow72, maxSnow72, maxRain72, maxWind72, missing72);
+        updateRoadNote(slice72Temps, slice72Rains, slice72Snows, slice72Depths);
 
         if (typeof Chart === 'undefined') {
           el.className = 'alert alert-warn';
