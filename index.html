@@ -63,4 +63,298 @@
 
     <div id="freezeAlert" class="alert alert-ok">判定：読み込み中...</div>
 
-    <div
+    <div class="stats">
+      <div class="stat"><div>現在気温</div><div class="val" id="nowTemp">--</div></div>
+      <div class="stat"><div>直近1h降雪 / 雨</div><div class="val" id="nowPrecip">--</div></div>
+      <div class="stat"><div>現在積雪深</div><div class="val" id="nowDepth">--</div></div>
+      <div class="stat"><div>今後72h雪 / 雨</div><div class="val" id="sum72">--</div></div>
+      <div class="stat"><div>今後72h最大風速</div><div class="val" id="maxWind72">--</div></div>
+    </div>
+
+    <canvas id="weatherChart"></canvas>
+    <canvas id="depthChart" style="max-height: 220px;"></canvas>
+
+    <!-- 地震情報（自動取得） -->
+    <div class="section">
+      <div class="section-title">直近の地震情報（全国・自動取得）</div>
+      <div id="quakeList" class="quake-list">
+        <div style="font-size:13px; color:#94a3b8;">地震データを読み込み中...</div>
+      </div>
+    </div>
+
+    <!-- 台風・交通情報 -->
+    <div class="section">
+      <div class="section-title">台風・交通情報（別タブで開く）</div>
+      <div class="traffic-group">
+        <div class="traffic-label">台風・防災</div>
+        <div class="links">
+          <a href="https://www.jma.go.jp/bosai/map.html#contents=typhoon" target="_blank" rel="noopener">気象庁 台風情報</a>
+          <a href="https://www.jma.go.jp/bosai/map.html#contents=warning" target="_blank" rel="noopener">気象庁 警報・注意報</a>
+        </div>
+      </div>
+      <div class="traffic-group">
+        <div class="traffic-label">電車（運行情報）</div>
+        <div class="links">
+          <a href="https://traininfo.jreast.co.jp/" target="_blank" rel="noopener">JR東日本 運行情報</a>
+          <a href="https://www.shinkansen.co.jp/" target="_blank" rel="noopener">JR東海（新幹線等）</a>
+        </div>
+      </div>
+      <div class="traffic-group">
+        <div class="traffic-label">高速道路（規制・渋滞・冬用タイヤ）</div>
+        <div class="links">
+          <a href="https://www.c-nexco.co.jp/" target="_blank" rel="noopener">NEXCO中日本</a>
+          <a href="https://www.drivetraffic.jp/" target="_blank" rel="noopener">ドラぷら（道路交通情報）</a>
+          <a href="https://www.jartic.or.jp/" target="_blank" rel="noopener">JARTIC（高速・一般）</a>
+        </div>
+      </div>
+      <p style="font-size:12px; color:#94a3b8; margin:8px 0 0;">
+        ※気象: Open-Meteo（左が過去24h、赤破線「現在」より右が予測96h）／地震: P2P地震情報 API。運休・通行止め・避難情報は各公式ページをご確認ください。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'snow_traffic_selected_place_v1';
+    let selectedPlace = { lat: 36.13, lon: 138.25, name: '長和町（大門付近）' };
+    let weatherChart = null;
+    let depthChart = null;
+
+    const nowLinePlugin = {
+      id: 'nowLine',
+      afterDatasetsDraw(chart, args, opts) {
+        if (opts.index == null || opts.index < 0) return;
+        const { ctx, chartArea: { top, bottom }, scales: { x } } = chart;
+        const xPos = x.getPixelForValue(opts.index);
+        ctx.save();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(xPos, top);
+        ctx.lineTo(xPos, bottom);
+        ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('現在', xPos + 4, top + 14);
+        ctx.restore();
+      }
+    };
+
+    function scaleToText(scale) {
+      const map = { 10: '1', 20: '2', 30: '3', 40: '4', 45: '5弱', 50: '5強', 55: '6弱', 60: '6強', 70: '7' };
+      return map[scale] || '不明';
+    }
+
+    async function loadQuakes() {
+      const box = document.getElementById('quakeList');
+      try {
+        const res = await fetch('https://api.p2pquake.net/v2/history?codes=551&limit=5');
+        const list = await res.json();
+        if (!Array.isArray(list) || !list.length) {
+          box.innerHTML = '<div style="font-size:13px; color:#94a3b8;">直近の地震データはありません。</div>';
+          return;
+        }
+        box.innerHTML = '';
+        list.forEach(item => {
+          const eq = item.earthquake || {};
+          const hypo = eq.hypocenter || {};
+          const scale = eq.maxScale || -1;
+          const scaleLabel = scaleToText(scale);
+          const mag = hypo.magnitude != null && hypo.magnitude >= 0 ? `M${hypo.magnitude.toFixed(1)}` : 'M不明';
+          const cls = scale >= 45 ? 'q-high' : (scale >= 30 ? 'q-mid' : 'q-low');
+          const row = document.createElement('div');
+          row.className = 'quake-item';
+          row.innerHTML = `
+            <div>
+              <strong>${hypo.name || '震源調査中'}</strong>
+              <span style="color:#94a3b8; font-size:12px; margin-left:8px;">${(eq.time || '').slice(5, 16)}</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span style="color:#cbd5e1; font-size:13px;">${mag}</span>
+              <span class="quake-scale ${cls}">最大震度 ${scaleLabel}</span>
+            </div>
+          `;
+          box.appendChild(row);
+        });
+      } catch (e) {
+        box.innerHTML = '<div style="font-size:13px; color:#fca5a5;">地震情報の取得に失敗しました。</div>';
+      }
+    }
+
+    function savePlace(place) {
+      selectedPlace = place;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(place)); } catch (_) {}
+      document.getElementById('currentPlace').textContent =
+        `表示中: ${place.name}（${Number(place.lat).toFixed(2)}, ${Number(place.lon).toFixed(2)}）`;
+    }
+
+    function loadSavedPlace() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lon === 'number' && parsed.name) {
+            selectedPlace = parsed;
+          }
+        }
+      } catch (_) {}
+      savePlace(selectedPlace);
+    }
+
+    async function searchCity() {
+      const q = document.getElementById('cityInput').value.trim();
+      const box = document.getElementById('candidates');
+      if (!q) return;
+      box.innerHTML = '<span style="font-size:12px; color:#94a3b8;">検索中...</span>';
+
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ja&format=json`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const results = (data.results || []).filter(r => r.country_code === 'JP' || !r.country_code);
+
+      box.innerHTML = '';
+      if (!results.length) {
+        box.innerHTML = '<span style="font-size:12px; color:#fca5a5;">候補が見つかりませんでした（例: 長野、松本、札幌）</span>';
+        return;
+      }
+
+      results.forEach(r => {
+        const label = [r.admin1, r.name].filter(Boolean).join(' ');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cand-btn';
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+          savePlace({ lat: r.latitude, lon: r.longitude, name: label });
+          document.getElementById('preset').value = '';
+          loadData();
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    function updateAlert(temp, minTemp72, sumSnow72, maxSnow72, maxRain72, maxWind72) {
+      const el = document.getElementById('freezeAlert');
+      el.className = 'alert';
+      if (sumSnow72 >= 10 || maxSnow72 >= 3 || maxWind72 >= 15) {
+        el.classList.add('alert-danger');
+        el.textContent = `警戒（今後72h）：降雪合計 ${sumSnow72.toFixed(1)}cm / 最大風速 ${maxWind72.toFixed(1)}m/s / 最低 ${minTemp72.toFixed(1)}℃`;
+      } else if (minTemp72 <= 0 || sumSnow72 >= 1 || maxRain72 >= 15 || maxWind72 >= 10) {
+        el.classList.add('alert-warn');
+        el.textContent = `注意（今後72h）：最低 ${minTemp72.toFixed(1)}℃ / 降雪合計 ${sumSnow72.toFixed(1)}cm / 最大雨量 ${maxRain72.toFixed(1)}mm/h`;
+      } else {
+        el.classList.add('alert-ok');
+        el.textContent = `概ね穏やか：現在 ${temp?.toFixed(1)}℃ / 今後72h 最低 ${minTemp72.toFixed(1)}℃ / 最大風速 ${maxWind72.toFixed(1)}m/s`;
+      }
+    }
+
+    async function loadData() {
+      const { lat, lon } = selectedPlace;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,rain,snowfall,snow_depth,wind_speed_10m&wind_speed_unit=ms&past_days=1&forecast_days=4&timezone=Asia%2FTokyo`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      const times = data.hourly.time;
+      const temps = data.hourly.temperature_2m;
+      const rains = data.hourly.rain;
+      const snows = data.hourly.snowfall;
+      const winds = data.hourly.wind_speed_10m || [];
+      const depths = data.hourly.snow_depth.map(v => Math.round((v || 0) * 100));
+
+      const now = new Date();
+      let nowIdx = 0;
+      let minDiff = Infinity;
+      times.forEach((t, i) => {
+        const diff = Math.abs(new Date(t) - now);
+        if (diff < minDiff) { minDiff = diff; nowIdx = i; }
+      });
+
+      const next72Temps = temps.slice(nowIdx, nowIdx + 72).filter(v => v != null);
+      const next72Snows = snows.slice(nowIdx, nowIdx + 72).map(v => v || 0);
+      const next72Rains = rains.slice(nowIdx, nowIdx + 72).map(v => v || 0);
+      const next72Winds = winds.slice(nowIdx, nowIdx + 72).map(v => v || 0);
+
+      const sumSnow72 = next72Snows.reduce((a, b) => a + b, 0);
+      const sumRain72 = next72Rains.reduce((a, b) => a + b, 0);
+      const minTemp72 = next72Temps.length ? Math.min(...next72Temps) : 0;
+      const maxSnow72 = next72Snows.length ? Math.max(...next72Snows) : 0;
+      const maxRain72 = next72Rains.length ? Math.max(...next72Rains) : 0;
+      const maxWind72 = next72Winds.length ? Math.max(...next72Winds) : 0;
+
+      document.getElementById('nowTemp').textContent = `${temps[nowIdx]?.toFixed(1) ?? '--'} ℃`;
+      document.getElementById('nowPrecip').textContent = `${(snows[nowIdx] ?? 0).toFixed(1)}cm / ${(rains[nowIdx] ?? 0).toFixed(1)}mm`;
+      document.getElementById('nowDepth').textContent = `${depths[nowIdx] ?? '--'} cm`;
+      document.getElementById('sum72').textContent = `${sumSnow72.toFixed(1)}cm / ${sumRain72.toFixed(1)}mm`;
+      document.getElementById('maxWind72').textContent = `${maxWind72.toFixed(1)} m/s`;
+      updateAlert(temps[nowIdx], minTemp72, sumSnow72, maxSnow72, maxRain72, maxWind72);
+
+      const labels = times.map(t => t.slice(5, 16).replace('T', ' '));
+
+      if (weatherChart) weatherChart.destroy();
+      weatherChart = new Chart(document.getElementById('weatherChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '降雪量 (cm/h)', data: snows, backgroundColor: 'rgba(56, 189, 248, 0.75)', yAxisID: 'y' },
+            { label: '雨量 (mm/h)', data: rains, backgroundColor: 'rgba(52, 211, 153, 0.7)', yAxisID: 'y' },
+            { label: '気温 (℃)', data: temps, type: 'line', borderColor: '#f59e0b', backgroundColor: '#f59e0b', pointRadius: 1, borderWidth: 2, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { nowLine: { index: nowIdx }, legend: { labels: { color: '#e2e8f0' } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', maxTicksLimit: 12 } },
+            y: { position: 'left', beginAtZero: true, title: { display: true, text: '降雪 (cm/h) / 雨量 (mm/h)', color: '#7dd3fc' }, ticks: { color: '#7dd3fc' } },
+            y1: { position: 'right', title: { display: true, text: '気温 (℃)', color: '#f59e0b' }, ticks: { color: '#f59e0b' }, grid: { drawOnChartArea: false } }
+          }
+        },
+        plugins: [nowLinePlugin]
+      });
+
+      if (depthChart) depthChart.destroy();
+      depthChart = new Chart(document.getElementById('depthChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: '積雪深 (cm)', data: depths, borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.25)', fill: true, pointRadius: 1, borderWidth: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { nowLine: { index: nowIdx }, legend: { labels: { color: '#e2e8f0' } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', maxTicksLimit: 12 } },
+            y: { beginAtZero: true, title: { display: true, text: '積雪深 (cm)', color: '#c4b5fd' }, ticks: { color: '#c4b5fd' } }
+          }
+        },
+        plugins: [nowLinePlugin]
+      });
+    }
+
+    document.getElementById('preset').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      const [coords, name] = e.target.value.split('|');
+      const [lat, lon] = coords.split(',').map(Number);
+      savePlace({ lat, lon, name });
+      loadData();
+    });
+    document.getElementById('searchBtn').addEventListener('click', searchCity);
+    document.getElementById('cityInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchCity();
+    });
+    document.getElementById('reload').addEventListener('click', () => {
+      loadData();
+      loadQuakes();
+    });
+
+    loadSavedPlace();
+    loadData();
+    loadQuakes();
+  </script>
+</body>
+</html>
