@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>降雪リアル＆予測モニター</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: sans-serif; margin: 16px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; max-width: 980px; margin: 0 auto; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+    select, button { padding: 8px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-weight: bold; border: 1px solid transparent; }
+    .alert-ok { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+    .alert-warn { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
+    .alert-danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .stat { background: #0f172a; padding: 12px; border-radius: 8px; text-align: center; }
+    .stat .val { font-size: 1.35rem; font-weight: bold; color: #38bdf8; margin-top: 4px; }
+    canvas { max-height: 360px; margin-bottom: 14px; }
+    .traffic { margin-top: 16px; padding-top: 14px; border-top: 1px solid #334155; }
+    .traffic-group { margin-bottom: 10px; }
+    .traffic-label { font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .links a { padding: 8px 12px; border-radius: 8px; background: #0f172a; color: #38bdf8; text-decoration: none; border: 1px solid #475569; font-size: 14px; }
+    .links a:hover { border-color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0; margin-right:auto;">降雪 リアル＆予測</h2>
+      <select id="loc">
+        <option value="36.13,138.25">長和町（大門付近）</option>
+        <option value="36.10,138.23">ブランシュたかやま付近</option>
+        <option value="36.11,138.30">姫木平付近</option>
+        <option value="36.39,138.25">上田市付近</option>
+      </select>
+      <button id="reload">更新</button>
+    </div>
+
+    <div id="freezeAlert" class="alert alert-ok">路面凍結判定：読み込み中...</div>
+
+    <div class="stats">
+      <div class="stat"><div>現在気温</div><div class="val" id="nowTemp">--</div></div>
+      <div class="stat"><div>直近1h降雪</div><div class="val" id="nowSnow">--</div></div>
+      <div class="stat"><div>現在積雪深</div><div class="val" id="nowDepth">--</div></div>
+      <div class="stat"><div>今後24h合計降雪</div><div class="val" id="sum24">--</div></div>
+    </div>
+
+    <canvas id="snowChart"></canvas>
+    <canvas id="depthChart" style="max-height: 220px;"></canvas>
+
+    <div class="traffic">
+      <div style="font-weight:bold; margin-bottom:10px;">交通情報（電車・高速道路のみ／別タブ）</div>
+      <div class="traffic-group">
+        <div class="traffic-label">電車（運行情報）</div>
+        <div class="links">
+          <a href="https://traininfo.jreast.co.jp/" target="_blank" rel="noopener">JR東日本 運行情報</a>
+          <a href="https://www.shinkansen.co.jp/" target="_blank" rel="noopener">JR東海（新幹線等）</a>
+        </div>
+      </div>
+      <div class="traffic-group">
+        <div class="traffic-label">高速道路（規制・渋滞・冬用タイヤ）</div>
+        <div class="links">
+          <a href="https://www.c-nexco.co.jp/" target="_blank" rel="noopener">NEXCO中日本</a>
+          <a href="https://www.drivetraffic.jp/" target="_blank" rel="noopener">ドラぷら（道路交通情報）</a>
+          <a href="https://www.jartic.or.jp/" target="_blank" rel="noopener">JARTIC（高速・一般）</a>
+        </div>
+      </div>
+      <p style="font-size:12px; color:#94a3b8; margin:8px 0 0;">
+        ※データ: Open-Meteo（左が過去24h、赤破線「現在」より右が予測72h）。運休・通行止めは各公式ページをご確認ください。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    let snowChart = null;
+    let depthChart = null;
+
+    const nowLinePlugin = {
+      id: 'nowLine',
+      afterDatasetsDraw(chart, args, opts) {
+        if (opts.index == null || opts.index < 0) return;
+        const { ctx, chartArea: { top, bottom }, scales: { x } } = chart;
+        const xPos = x.getPixelForValue(opts.index);
+        ctx.save();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(xPos, top);
+        ctx.lineTo(xPos, bottom);
+        ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('現在', xPos + 4, top + 14);
+        ctx.restore();
+      }
+    };
+
+    function updateFreezeAlert(temp, snow, nextMinTemp, nextMaxSnow) {
+      const el = document.getElementById('freezeAlert');
+      el.className = 'alert';
+      if ((temp <= 0 && snow >= 1) || (nextMinTemp <= -2 && nextMaxSnow >= 2)) {
+        el.classList.add('alert-danger');
+        el.textContent = `路面凍結・大雪注意：現在 ${temp?.toFixed(1)}℃ / 降雪 ${snow?.toFixed(1)}cm/h（24h最低 ${nextMinTemp?.toFixed(1)}℃・最大 ${nextMaxSnow?.toFixed(1)}cm/h）`;
+      } else if (temp <= 1.5 || nextMinTemp <= 0) {
+        el.classList.add('alert-warn');
+        el.textContent = `路面凍結注意：気温が氷点下付近です（現在 ${temp?.toFixed(1)}℃・24h最低 ${nextMinTemp?.toFixed(1)}℃）`;
+      } else {
+        el.classList.add('alert-ok');
+        el.textContent = `凍結リスク低め：現在 ${temp?.toFixed(1)}℃ / 降雪 ${snow?.toFixed(1)}cm/h`;
+      }
+    }
+
+    async function loadData() {
+      const [lat, lon] = document.getElementById('loc').value.split(',');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,snowfall,snow_depth&past_days=1&forecast_days=3&timezone=Asia%2FTokyo`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      const times = data.hourly.time;
+      const temps = data.hourly.temperature_2m;
+      const snows = data.hourly.snowfall;
+      const depths = data.hourly.snow_depth.map(v => Math.round((v || 0) * 100));
+
+      const now = new Date();
+      let nowIdx = 0;
+      let minDiff = Infinity;
+      times.forEach((t, i) => {
+        const diff = Math.abs(new Date(t) - now);
+        if (diff < minDiff) { minDiff = diff; nowIdx = i; }
+      });
+
+      const next24Temps = temps.slice(nowIdx, nowIdx + 24).filter(v => v != null);
+      const next24Snows = snows.slice(nowIdx, nowIdx + 24).map(v => v || 0);
+      const sum24 = next24Snows.reduce((a, b) => a + b, 0);
+      const nextMinTemp = next24Temps.length ? Math.min(...next24Temps) : 0;
+      const nextMaxSnow = next24Snows.length ? Math.max(...next24Snows) : 0;
+
+      document.getElementById('nowTemp').textContent = `${temps[nowIdx]?.toFixed(1) ?? '--'} ℃`;
+      document.getElementById('nowSnow').textContent = `${snows[nowIdx]?.toFixed(1) ?? '--'} cm/h`;
+      document.getElementById('nowDepth').textContent = `${depths[nowIdx] ?? '--'} cm`;
+      document.getElementById('sum24').textContent = `${sum24.toFixed(1)} cm`;
+      updateFreezeAlert(temps[nowIdx], snows[nowIdx], nextMinTemp, nextMaxSnow);
+
+      const labels = times.map(t => t.slice(5, 16).replace('T', ' '));
+
+      if (snowChart) snowChart.destroy();
+      snowChart = new Chart(document.getElementById('snowChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '降雪量 (cm/h)', data: snows, backgroundColor: 'rgba(56, 189, 248, 0.7)', yAxisID: 'y' },
+            { label: '気温 (℃)', data: temps, type: 'line', borderColor: '#f59e0b', backgroundColor: '#f59e0b', pointRadius: 1, borderWidth: 2, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { nowLine: { index: nowIdx }, legend: { labels: { color: '#e2e8f0' } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', maxTicksLimit: 10 } },
+            y: { position: 'left', beginAtZero: true, title: { display: true, text: '降雪量 (cm/h)', color: '#38bdf8' }, ticks: { color: '#38bdf8' } },
+            y1: { position: 'right', title: { display: true, text: '気温 (℃)', color: '#f59e0b' }, ticks: { color: '#f59e0b' }, grid: { drawOnChartArea: false } }
+          }
+        },
+        plugins: [nowLinePlugin]
+      });
+
+      if (depthChart) depthChart.destroy();
+      depthChart = new Chart(document.getElementById('depthChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: '積雪深 (cm)', data: depths, borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.25)', fill: true, pointRadius: 1, borderWidth: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { nowLine: { index: nowIdx }, legend: { labels: { color: '#e2e8f0' } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', maxTicksLimit: 10 } },
+            y: { beginAtZero: true, title: { display: true, text: '積雪深 (cm)', color: '#c4b5fd' }, ticks: { color: '#c4b5fd' } }
+          }
+        },
+        plugins: [nowLinePlugin]
+      });
+    }
+
+    document.getElementById('loc').addEventListener('change', loadData);
+    document.getElementById('reload').addEventListener('click', loadData);
+    loadData();
+  </script>
+</body>
+</html>
