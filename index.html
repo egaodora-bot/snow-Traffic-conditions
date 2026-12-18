@@ -7,12 +7,15 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 33a10 10 0 0 1 19-4 8 8 0 1 1 3 15H19a8 8 0 0 1-1-11z' fill='%23e2e8f0'/%3E%3Ccircle cx='24' cy='46' r='2.5' fill='%2338bdf8'/%3E%3Ccircle cx='33' cy='49' r='2.5' fill='%2338bdf8'/%3E%3Ccircle cx='42' cy='46' r='2.5' fill='%2338bdf8'/%3E%3Cpath d='M8 55h14l4-7 5 11 4-6h21' fill='none' stroke='%23f59e0b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    html, body { max-width: 100%; overflow-x: clip; }
     body { font-family: sans-serif; margin: 16px; background: #0f172a; color: #f8fafc; }
-    .card { background: #1e293b; border-radius: 12px; padding: 16px; max-width: 1020px; margin: 0 auto; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
-    .search-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .card, .card *, .card *::before, .card *::after { box-sizing: border-box; }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; max-width: 1020px; width: 100%; margin: 0 auto; overflow-x: clip; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; min-width: 0; }
+    .search-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; min-width: 0; }
+    .row button, .search-row button { flex-shrink: 0; }
     select, input, button { padding: 8px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
-    input { flex: 1; min-width: 180px; }
+    input { flex: 1; min-width: 160px; }
     button { cursor: pointer; }
     button:hover { border-color: #38bdf8; }
     .btn-primary { border-color: #38bdf8; color: #7dd3fc; }
@@ -25,17 +28,37 @@
     .saved-chip a, .saved-chip button { border: none; background: transparent; color: #f8fafc; padding: 0; font-size: 12px; text-decoration: none; }
     .saved-chip a { color: #7dd3fc; }
     .saved-chip .del-btn { color: #fca5a5; font-weight: bold; }
-    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 10px; font-weight: bold; border: 1px solid transparent; }
+    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 8px; font-weight: bold; border: 1px solid transparent; }
     .alert-ok { background: #064e3b; border-color: #10b981; color: #d1fae5; }
     .alert-warn { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
     .alert-danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
-    .road-note { padding: 10px 13px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; line-height: 1.55; background: #0f172a; border: 1px solid #38bdf8; color: #e0f2fe; display: none; }
-    .road-note.warn { border-color: #f59e0b; background: rgba(120, 53, 15, 0.45); color: #fef3c7; }
-    .road-note .note-sub { display: block; font-size: 11.5px; color: #e2e8f0; margin-top: 3px; font-weight: normal; }
-    .road-note .note-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .road-note .note-link { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; text-decoration: none; color: #0f172a; background: #7dd3fc; white-space: nowrap; }
-    .road-note.warn .note-link { background: #fde68a; color: #451a03; }
-    .road-note .note-link:hover { filter: brightness(1.06); }
+    .road-note {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px 10px;
+      margin-bottom: 14px;
+      border-left: 3px solid #f59e0b;
+      background: rgba(15, 23, 42, 0.55);
+      color: #cbd5e1;
+      font-size: 12px;
+      line-height: 1.4;
+      border-radius: 0 6px 6px 0;
+    }
+    .road-note .note-text strong { color: #fde68a; font-weight: 600; margin-right: 6px; }
+    .road-note .note-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .road-note .note-link {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid #64748b;
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .road-note .note-link:hover { border-color: #fbbf24; color: #fde68a; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .stat { background: #0f172a; padding: 12px; border-radius: 8px; text-align: center; }
     .stat .val { font-size: 1.2rem; font-weight: bold; color: #38bdf8; margin-top: 4px; }
@@ -555,57 +578,48 @@
       }
     }
 
-    function updateRoadNote(slice72Temps, slice72Rains, slice72Snows, slice72Depths) {
+    function updateRoadNote(slice48Temps, slice48Rains, slice48Snows, slice48Depths) {
       const el = document.getElementById('roadNote');
       if (!el) return;
 
-      const len = Math.min(slice72Temps.length, slice72Rains.length, slice72Snows.length, slice72Depths.length);
+      const len = Math.min(slice48Temps.length, slice48Rains.length, slice48Snows.length, slice48Depths.length);
       let hasLowTempPrecip = false;
       let hasModelMismatch = false;
-      let hasMissing = false;
       let minLowTemp = Infinity;
 
       for (let i = 0; i < len; i++) {
-        const t = slice72Temps[i];
-        const r = slice72Rains[i];
-        const s = slice72Snows[i];
-        const d = slice72Depths[i];
+        const t = slice48Temps[i];
+        const r = slice48Rains[i];
+        const s = slice48Snows[i];
+        const d = slice48Depths[i];
 
-        if (t == null || r == null || s == null) hasMissing = true;
-
-        if (typeof t === 'number' && t <= 2.0) {
-          if ((typeof r === 'number' && r > 0) || (typeof d === 'number' && d > 0)) {
-            hasLowTempPrecip = true;
-            if (t < minLowTemp) minLowTemp = t;
-          }
+        if (typeof t === 'number' && t <= 2.0 && ((typeof r === 'number' && r > 0) || (typeof d === 'number' && d > 0))) {
+          hasLowTempPrecip = true;
+          if (t < minLowTemp) minLowTemp = t;
         }
         if ((s == null || s === 0) && typeof r === 'number' && r >= 0.5 && typeof d === 'number' && d > 0) {
           hasModelMismatch = true;
         }
       }
 
-      const missingSuffix = hasMissing ? '（JMA一部欠損あり）' : '';
       const actionsHtml =
-        '<div class="note-actions">' +
+        '<span class="note-actions">' +
           '<a class="note-link" href="https://weathernews.jp/onebox/rainsnow/ibaraki/08204/" target="_blank" rel="noopener noreferrer">雨雪レーダー</a>' +
-          '<a class="note-link" href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener noreferrer">アメダス実況</a>' +
-        '</div>';
+          '<a class="note-link" href="https://www.jma.go.jp/bosai/amedas/" target="_blank" rel="noopener noreferrer">アメダス</a>' +
+        '</span>';
 
       el.className = 'road-note';
 
       if (hasModelMismatch) {
-        el.classList.add('warn');
-        el.style.display = 'block';
+        el.style.display = 'flex';
         el.innerHTML =
-          `<strong>路面・雨雪境界注意（推定）${missingSuffix}</strong>` +
-          `<span class="note-sub">JMAモデルでは雨判定でも、別モデルでは積雪深が動きます。冷え切った路面や橋の上はシャーベット状・凍結になりやすいため、答え合わせしてください。</span>` +
+          '<span class="note-text"><strong>48h 路面・雨雪境界注意（推定）</strong>冷え切った路面や橋の上はシャーベット状・凍結注意</span>' +
           actionsHtml;
       } else if (hasLowTempPrecip) {
-        el.style.display = 'block';
-        const tText = Number.isFinite(minLowTemp) ? `最低 ${minLowTemp.toFixed(1)}℃ 付近` : '低温帯';
+        el.style.display = 'flex';
+        const tText = Number.isFinite(minLowTemp) ? `最低 ${minLowTemp.toFixed(1)}℃` : '低温帯';
         el.innerHTML =
-          `<strong>路面凍結注意（推定・${tText}）${missingSuffix}</strong>` +
-          `<span class="note-sub">降水または積雪深参考値が重なります。橋の上や日陰はシャーベット状・凍結に注意してください。</span>` +
+          `<span class="note-text"><strong>48h 路面凍結注意（推定・${tText}）</strong>橋の上や日陰は凍結注意</span>` +
           actionsHtml;
       } else {
         el.style.display = 'none';
@@ -669,12 +683,17 @@
           if (diff < minDiff) { minDiff = diff; nowIdx = i; }
         });
         const end72Idx = Math.min(nowIdx + 72, times.length - 1);
+        const end48Idx = Math.min(nowIdx + 48, times.length - 1);
 
         const slice72Temps = temps.slice(nowIdx, end72Idx + 1);
         const slice72Snows = snows.slice(nowIdx, end72Idx + 1);
         const slice72Rains = rains.slice(nowIdx, end72Idx + 1);
         const slice72Winds = winds.slice(nowIdx, end72Idx + 1);
-        const slice72Depths = depths.slice(nowIdx, end72Idx + 1);
+
+        const slice48Temps = temps.slice(nowIdx, end48Idx + 1);
+        const slice48Snows = snows.slice(nowIdx, end48Idx + 1);
+        const slice48Rains = rains.slice(nowIdx, end48Idx + 1);
+        const slice48Depths = depths.slice(nowIdx, end48Idx + 1);
 
         const sumSnow72 = sumNullable(slice72Snows);
         const sumRain72 = sumNullable(slice72Rains);
@@ -706,7 +725,7 @@
         document.getElementById('range72Text').textContent = `${formatRangeText(times[nowIdx])} 〜 ${formatRangeText(times[end72Idx])}`;
         document.getElementById('maxWind72').textContent = maxWind72 != null ? `${maxWind72.toFixed(1)} m/s` : '欠損';
         updateAlert(temps[nowIdx], minTemp72, sumSnow72, maxSnow72, maxRain72, maxWind72, missing72);
-        updateRoadNote(slice72Temps, slice72Rains, slice72Snows, slice72Depths);
+        updateRoadNote(slice48Temps, slice48Rains, slice48Snows, slice48Depths);
 
         if (typeof Chart === 'undefined') {
           el.className = 'alert alert-warn';
